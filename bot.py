@@ -322,7 +322,7 @@ QUEUE_TYPES = [
 class QueueModeSelect(discord.ui.Select):
     def __init__(self):
         options = [discord.SelectOption(label=x[0], value="|".join(x), emoji="👽") for x in QUEUE_TYPES]
-        super().__init__(placeholder="Selecione a fila", min_values=1, max_values=1, options=options)
+        super().__init__(placeholder="Selecione a fila", min_values=1, max_values=1, options=options, custom_id="org_lunar:queue_mode")
 
     async def callback(self, interaction):
         _, mode, size = self.values[0].split("|")
@@ -446,7 +446,7 @@ class MatchThreadView(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
 
-    @discord.ui.button(label="Sair / encerrar partida", style=discord.ButtonStyle.danger, emoji="🚪")
+    @discord.ui.button(label="Sair / encerrar partida", style=discord.ButtonStyle.danger, emoji="🚪", custom_id="org_lunar:match_close")
     async def leave(self, interaction, button):
         if not isinstance(interaction.channel, discord.Thread):
             return await interaction.response.send_message("Este botão só funciona no tópico da partida.", ephemeral=True)
@@ -524,17 +524,32 @@ class AuxWinnerSelect(discord.ui.UserSelect):
         await send_log(self.guild, "fila", f"Vitória registrada para {winner.mention} por {interaction.user.mention}.")
 
 
+_persistent_views_registered = False
+_commands_synced = False
+
+
 @bot.event
 async def on_ready():
-    bot.add_view(QueueModeView())
-    bot.add_view(TicketView())
-    bot.add_view(CloseTicketView())
-    bot.add_view(MatchThreadView())
-    try:
-        synced = await bot.tree.sync()
-        log.info("Logado como %s | %s comandos sincronizados", bot.user, len(synced))
-    except Exception:
-        log.exception("Falha ao sincronizar comandos")
+    global _persistent_views_registered, _commands_synced
+
+    # Registra as views persistentes apenas uma vez por processo.
+    if not _persistent_views_registered:
+        bot.add_view(QueueModeView())
+        bot.add_view(TicketView())
+        bot.add_view(CloseTicketView())
+        bot.add_view(MatchThreadView())
+        _persistent_views_registered = True
+
+    # Sincroniza os slash commands uma vez; evita sincronização repetida
+    # em reconexões do Gateway.
+    if not _commands_synced:
+        try:
+            synced = await bot.tree.sync()
+            _commands_synced = True
+            log.info("Logado como %s | %s comandos sincronizados globalmente", bot.user, len(synced))
+        except Exception:
+            log.exception("Falha ao sincronizar comandos")
+
     log.info("Bot pronto.")
 
 
